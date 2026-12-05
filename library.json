@@ -1,0 +1,21 @@
+{
+  "name": "avr-zigbee",
+  "version": "0.1.0",
+  "description": "Zigbee 3.0 sleepy end-device stack for AVR microcontrollers with a built-in 802.15.4 radio (ATmega128RFA1, ATmega256/128/64RFR2, ATmega2564/1284/644RFR2). Bare-metal avr-libc, no vendor SDK.",
+  "keywords": ["zigbee", "802.15.4", "ieee802154", "avr", "megarf", "atmega128rfa1", "atmega256rfr2", "end-device", "sensor", "low-power"],
+  "license": "MIT",
+  "authors": [{ "name": "Dan Tudose", "maintainer": true }],
+  "platforms": "atmelavr",
+  "headers": ["zed.h", "zb_stack.h", "zb_zcl.h", "board.h"],
+  "build": {
+    "srcDir": "src",
+    "flags": ["-Isrc/zigbee", "-Isrc/megarf", "-Isrc/boards", "-Isrc/zed"]
+  },
+  "export": {
+    "exclude": ["captures", ".pio", ".vscode", "test/host/test_crypto", "test/host/test_mac", "test/host/test_stack", "*.dSYM"]
+  },
+  "examples": [
+    { "name": "temperature_sensor", "base": "examples/temperature_sensor", "files": ["main.c", "device.c", "device.h"] },
+    { "name": "sniffer", "base": "examples/sniffer", "files": ["main.c"] }
+  ]
+}

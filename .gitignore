@@ -1,0 +1,13 @@
+.pio/
+.vscode/
+__pycache__/
+# captures contain your home network key
+captures/
+# your own build settings (network ID)
+platformio_local.ini
+.DS_Store
+# host test binaries
+test/host/test_crypto
+test/host/test_mac
+test/host/test_stack
+*.dSYM/

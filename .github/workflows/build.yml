@@ -1,0 +1,36 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install cryptography
+      - name: Python reference decoder / crypto
+        run: python3 tools/test_zigbee.py
+      - name: C stack on the host (crypto, MAC, stack)
+        run: make -C test/host test
+
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: platformio-${{ runner.os }}-${{ hashFiles('platformio.ini', 'library.json') }}
+      - run: pip install platformio
+      - name: Every example on every megaRF chip (generic board)
+        run: tools/build_all.sh
+      - name: The development project's boards (Sparrow)
+        run: pio run -e zed -e zed_any -e zed_v -e sniffer -e sniffer_v -e crypto_test
