@@ -47,6 +47,8 @@ static inline void board_init(void)
     board_led_init();
 }
 
+static inline void board_console_release(void) { }
+
 static inline bool board_console_present(void)
 {
 #if defined(BOARD_NO_CONSOLE)

@@ -51,14 +51,26 @@ static inline void board_init(void)
 }
 
 /* The console's USB-serial bridge (FT231X) runs from USB only (VUSB) and drives its TXD (our
- * PE0 = RXD0) high when idle. Without USB, PE0 is held near ground by the unpowered chip's
- * clamp diodes. Call with USART0 off. */
+ * PE0 = RXD0) high when idle. Without USB it is unpowered, but a high on our TXD0 (PE1: the
+ * UART idles high, and the bootloader runs it at every reset) half-powers it through its RXD
+ * input's clamp diode: it then draws current and drives PE0 high as if USB were there.
+ * So TXD0 is let go (input, no pull-up: a powered bridge keeps its RXD idle by itself) while
+ * the console isn't needed, and PE0 is read only after the bridge had time to run down. */
+static inline void board_console_release(void)
+{
+    PORTE &= (uint8_t)~(_BV(PE0) | _BV(PE1));
+    DDRE &= (uint8_t)~(_BV(PE0) | _BV(PE1));
+}
+
+/* PE0 high at least once over ~1 ms (a typing host sends start bits; an unpowered bridge
+ * gives a steady low). */
 static inline bool board_console_present(void)
 {
-    PORTE &= (uint8_t)~_BV(PE0);             /* PE0 input, no pull-up */
-    DDRE &= (uint8_t)~_BV(PE0);
-    _delay_ms(2);
-    return (PINE & _BV(PE0)) != 0;
+    for (uint8_t i = 0; i < 8; i++) {
+        if (PINE & _BV(PE0)) return true;
+        _delay_us(125);
+    }
+    return false;
 }
 
 /* No console: anything driven high on PE1 (TXD0 idles high) would leak into the unpowered

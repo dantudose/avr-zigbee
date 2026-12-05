@@ -17,8 +17,11 @@
  * Console keys handled here: j = leave + scan + join, s = scan only, q = stop/resume polling,
  * z = sleep on/off, r = rejoin now, R = trust-center rejoin now, f = leave the network (the
  * hub is told) and forget it, p = poll fast for 60 s (so the hub's commands reach the
- * sleeping device), i = info (+ fuses), w = watchdog test (hangs). Other keys go to
- * zed_app_t.key.
+ * sleeping device), i = info (+ fuses), o = off until reset (to measure the board's sleep
+ * floor with USB unplugged), w = watchdog test (hangs). Other keys go to zed_app_t.key.
+ *
+ * The console is checked at start-up and after each nap: unplugged, the device carries on as
+ * on battery (on the Sparrow a powered UART pin would otherwise feed the unpowered USB bridge).
  *
  * EEPROM: 0x20 IEEE address, 0x30 frame counter, 0x38 quick-reset counter, 0x40.. network
  * state (zb_stack.c), 0x200.. application settings (zed_settings_*). */

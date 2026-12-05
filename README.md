@@ -135,7 +135,8 @@ pio run -e zed -t upload --upload-port /dev/cu.usbserial-XXXX
 #   p = poll fast for 60 s (before removing or reconfiguring the device from the hub),
 #   i = status + fuses, t = temperature reading,
 #   c<n> = temperature offset in 0.01 °C (c-150 = -1.5 °C, c alone shows it),
-#   b = battery alarm test, w = watchdog test (hangs)
+#   b = battery alarm test, o = off until reset (measure the floor with USB unplugged),
+#   w = watchdog test (hangs)
 ```
 
 It searches until the hub allows joining (SmartThings app: **Add device**), joins in about
@@ -171,7 +172,9 @@ your network, `-DSMARTTHINGS_HUMIDITY` for SmartThings. Without them it is the s
 - **Power**: between polls the MCU sleeps in power-save and the radio is off. After joining it
   polls every 250 ms for 30 s, then every second for 5 minutes (the hub's interview), then once
   a minute. The LED only flashes for 5 ms per transmitted data frame (and blinks while the hub
-  asks it to Identify). The console stays awake for 30 s after reset and after each key.
+  asks it to Identify). The console stays awake for 30 s after reset and after each key. It is
+  checked at start-up and after every nap: unplugged, the board carries on as on battery (on
+  the Sparrow the UART would otherwise feed the unpowered USB-serial chip).
 - **Commands from the hub** reach a sleeping device only when it polls, and the parent keeps
   them for it only ~7.7 s. Removing or reconfiguring the device from the hub therefore times
   out once it polls once a minute: press `p` first (it polls every 250 ms for 60 s), or do it

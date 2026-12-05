@@ -3,8 +3,13 @@
  *   BOARD_NAME                       a string for logs
  *   led_on / led_off / led_toggle / led_is_on   one status LED (no-ops if there is none)
  *   board_init()                     called first in main(): power-reduction off, LED pin
+ *   board_console_release()          USART0 off (asleep, or before the check below): put its
+ *                                    pins where an unpowered adapter draws nothing and a
+ *                                    powered one stays idle
  *   board_console_present()          true if the console (USART0) has something listening;
- *                                    called with USART0 off
+ *                                    called with USART0 off, at least ~70 ms after release
+ *                                    (zed checks at start-up and after each nap, so a console
+ *                                    unplugged while running is noticed)
  *   board_console_park()             no console: put the USART pins / module in their
  *                                    lowest-power state
  *

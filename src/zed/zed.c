@@ -28,6 +28,7 @@
 #define JOIN_ATTEMPTS  40
 #define AWAKE_MS       30000UL                /* console: stay awake this long after a key */
 #define QUICK_RESET_MS 5000UL
+#define CONSOLE_SETTLE_MS 100                /* start-up: TXD0 released this long before the check */
 #define NAP_MIN_MS     70                     /* sleep_ms() works in 31.25 ms ticks, 2 at least */
 #define WAKE_MS        60000UL                /* key p: poll fast this long */
 
@@ -56,6 +57,8 @@ static FILE out_null = FDEV_SETUP_STREAM(put_null, NULL, _FDEV_SETUP_WRITE);
 static bool console_init(void)
 {
     UCSR0B = 0;                              /* a bootloader may leave USART0 on */
+    board_console_release();
+    clock_delay_ms(CONSOLE_SETTLE_MS);       /* a bridge the bootloader half-powered runs down */
     if (board_console_present()) {
         uart_init(CONSOLE_BAUD);
         stdout = &out;
@@ -67,6 +70,26 @@ static bool console_init(void)
 }
 
 bool zed_console(void) { return usb; }
+
+/* Asleep the console is deaf anyway: USART0 off and its pins released, so that nothing feeds
+ * a USB-serial bridge that was unplugged meanwhile. */
+static void console_sleep(void)
+{
+    uart_flush();
+    clock_delay_ms(1);                       /* last character out of the shift register */
+    UCSR0B = 0;
+    board_console_release();
+}
+
+/* After a nap: the console back, or for good if it was unplugged (then the board runs as on
+ * battery: pins parked, no output). */
+static void console_wake(void)
+{
+    if (board_console_present()) { uart_init(CONSOLE_BAUD); return; }
+    usb = false;
+    board_console_park();
+    stdout = &out_null;
+}
 
 static int16_t getc_console(void) { return usb ? uart_getc() : -1; }
 
@@ -270,12 +293,12 @@ static void radio_up_now(void)
     radio_wakes++;
 }
 
-/* Nothing to do without a network and no console: power-down, only a reset wakes us
- * (Timer2 and the 32 kHz oscillator stop too; ~1 uA plus the regulator and the BOD). */
+/* Nothing to do without a network and no console, or the o key: power-down, only a reset
+ * wakes us (Timer2 and the 32 kHz oscillator stop too; ~1 uA plus the regulator and the BOD). */
 static void off_until_reset(void)
 {
-    printf_P(PSTR("not on a network: powering down until reset\n"));
-    if (usb) { uart_flush(); clock_delay_ms(1); }
+    printf_P(PSTR("powering down until reset\n"));
+    if (usb) { console_sleep(); board_console_park(); }
     led_off();
     radio_up_now();
     radio_sleep();
@@ -302,12 +325,10 @@ static void nap(uint32_t max_ms)
         radio_sleep();
         radio_up = false;
     }
-    if (usb) {
-        uart_flush();
-        clock_delay_ms(1);                 /* last character out of the shift register */
-    }
+    if (usb) console_sleep();
     slept_total += sleep_ms(ms);
     sleeps++;
+    if (usb) console_wake();
 }
 
 /* A reset / power cycle within QUICK_RESET_MS of the previous start counts; the third one
@@ -374,6 +395,12 @@ static void key(char c)
         printf_P(PSTR("polling every %u ms for %lu s\n"), ZB_POLL_FAST_MS, WAKE_MS / 1000);
         break;
     case 'i': info(); break;
+    case 'o':
+        /* the board's floor: unplug USB, the battery current is then everything but the MCU
+         * and radio (~1 uA): regulators, leakage, the BOD */
+        printf_P(PSTR("off (MCU power-down, radio asleep): unplug USB and measure, reset to restart\n"));
+        off_until_reset();
+        break;
     case 'w': printf_P(PSTR("hanging with interrupts on...\n")); for (;;) { } break;
     default:
         if (!app->key || !app->key(c)) {
@@ -414,7 +441,7 @@ void zed_run(const zed_app_t *a)
              app->name ? app->name : "end device");
     zed_print_eui(eui);
     printf_P(PSTR(" frame counter %lu\nkeys: j=join s=scan q=stop/resume polling z=sleep r=rejoin "
-                  "R=TC rejoin f=leave + forget p=poll fast 60 s i=info w=watchdog test %s\n"),
+                  "R=TC rejoin f=leave + forget p=poll fast 60 s i=info o=off w=watchdog test %s\n"),
              (unsigned long)fc, app->keys_help ? app->keys_help : "");
     sleep_on = sleep_init();
     printf_P(sleep_on ? PSTR("32 kHz crystal running: sleep enabled, software watchdog on\n")
@@ -439,7 +466,10 @@ void zed_run(const zed_app_t *a)
     }
     if (zb_stack_resume()) printf_P(PSTR("network restored from EEPROM\n"));
     else join();
-    if (!usb && zb_stack_state() != ZB_ST_JOINED && zb_stack_state() != ZB_ST_RESUMING) off_until_reset();
+    if (!usb && zb_stack_state() != ZB_ST_JOINED && zb_stack_state() != ZB_ST_RESUMING) {
+        printf_P(PSTR("not on a network: "));
+        off_until_reset();
+    }
     zb_state_t last = zb_stack_state();
     if (last == ZB_ST_JOINED) joined();
     if (usb) {
@@ -475,7 +505,7 @@ void zed_run(const zed_app_t *a)
                 join();
                 last = zb_stack_state();
                 if (last == ZB_ST_JOINED) joined();
-                else if (!usb) off_until_reset();
+                else if (!usb) { printf_P(PSTR("not on a network: ")); off_until_reset(); }
             }
         }
         if (!paused) nap(app_ms);
