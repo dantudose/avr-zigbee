@@ -110,6 +110,13 @@ void zb_nwk_switch_key(void)
     zb_stack_nv_dirty();
 }
 
+zb_tx_status_t zb_nwk_leave(bool rejoin)
+{
+    /* request bit 0: "I am leaving"; an end device's broadcasts go to its parent */
+    uint8_t c[2] = { ZB_NWK_CMD_LEAVE, rejoin ? 0x20 : 0x00 };
+    return zb_nwk_send(ZB_NWK_CMD, ZB_NWK_BCAST_RXON, 1, ZB_NWK_F_EXT_SRC, c, sizeof c);
+}
+
 zb_tx_status_t zb_nwk_ed_timeout_req(uint8_t timeout_idx)
 {
     uint8_t c[3] = { ZB_NWK_CMD_ED_TIMEOUT_REQ, timeout_idx, 0x00 };

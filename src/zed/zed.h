@@ -8,14 +8,17 @@
  *   - sleeping between polls (MCU in power-save on the 32 kHz crystal, radio off), waking for
  *     the stack and for the application's own work
  *   - factory reset without a console: 3 resets / power cycles in a row, each within 5 s
+ *     (the device announces that it leaves, so the hub drops it)
  *   - a software watchdog, a serial console with the common keys, and settings in EEPROM
  *
  * The application describes its device (zb_device_t, see zb_zcl.h) and fills in a zed_app_t;
  * main() is then just zed_run(&app). See examples/temperature_sensor.
  *
- * Console keys handled here: j = forget + scan + join, s = scan only, q = stop/resume polling,
- * z = sleep on/off, r = rejoin now, R = trust-center rejoin now, f = forget the network,
- * i = info (+ fuses), w = watchdog test (hangs). Other keys go to zed_app_t.key.
+ * Console keys handled here: j = leave + scan + join, s = scan only, q = stop/resume polling,
+ * z = sleep on/off, r = rejoin now, R = trust-center rejoin now, f = leave the network (the
+ * hub is told) and forget it, p = poll fast for 60 s (so the hub's commands reach the
+ * sleeping device), i = info (+ fuses), w = watchdog test (hangs). Other keys go to
+ * zed_app_t.key.
  *
  * EEPROM: 0x20 IEEE address, 0x30 frame counter, 0x38 quick-reset counter, 0x40.. network
  * state (zb_stack.c), 0x200.. application settings (zed_settings_*). */

@@ -21,9 +21,10 @@ reduced-power receive mode (`-DMEGARF_NO_RPC` to leave it off). System clock: 16
 
 | Hub | State |
 |---|---|
-| Samsung SmartThings | works: pairs in ~2 s, shown as a temperature + battery sensor |
+| Samsung SmartThings | works: pairs in ~2 s, shown as a temperature + battery sensor (build with `-DSMARTTHINGS_HUMIDITY`) |
 | Home Assistant ZHA (SONOFF ZBDongle-E) | works: pairs in ~2 s, temperature, battery and Identify |
-| Zigbee2MQTT, Tuya gateways | not yet tried |
+| Zigbee2MQTT 2.14 (SONOFF ZBDongle-E, `ember`) | works: pairs in ~2 s, temperature, battery and Identify; wake it (`p`) before Remove or Reconfigure |
+| Tuya gateways | not yet tried |
 
 ## What it does
 
@@ -128,8 +129,10 @@ TOSC1/TOSC2; without it the examples still work, but stay awake.
 
 ```sh
 pio run -e zed -t upload --upload-port /dev/cu.usbserial-XXXX
-# console at 115200: j = forget + scan + join, s = scan only, q = stop/resume polling,
-#   z = sleep on/off, r = rejoin now, R = trust-center rejoin now, f = forget the network,
+# console at 115200: j = leave + scan + join, s = scan only, q = stop/resume polling,
+#   z = sleep on/off, r = rejoin now, R = trust-center rejoin now,
+#   f = leave the network (the hub is told) and forget it,
+#   p = poll fast for 60 s (before removing or reconfiguring the device from the hub),
 #   i = status + fuses, t = temperature reading,
 #   c<n> = temperature offset in 0.01 °C (c-150 = -1.5 °C, c alone shows it),
 #   b = battery alarm test, w = watchdog test (hangs)
@@ -140,15 +143,19 @@ It searches until the hub allows joining (SmartThings app: **Add device**), join
 
 It is a standard Zigbee 3.0 temperature sensor: Home Automation device 0x0302, ZCL revision 8,
 manufacturer "Sparrow", model "SPARROW-TEMP", server clusters Basic, Power Configuration,
-Identify and Temperature Measurement, and OTA as a client. It also lists a Relative Humidity
-cluster without a MeasuredValue attribute. SmartThings' only generic match for device 0x0302
-(its "Multipurpose Sensor") needs both clusters 0x0402 and 0x0405; without the humidity cluster
-the device pairs as a "Zigbee Thing" and its readings are ignored. SmartThings shows it with
-temperature, battery and an empty humidity field.
+Identify and Temperature Measurement, and OTA as a client.
 
-Builds: `zed_any` joins any network that allows joining. `zed` joins only your network once
-you put its extended PAN ID in `platformio_local.ini` (git-ignored; see `platformio.ini`), and
-any network until then.
+SmartThings needs one more cluster: its only generic match for device 0x0302 (the
+"Multipurpose Sensor") requires both 0x0402 and 0x0405, and without the humidity cluster the
+device pairs as a "Zigbee Thing" whose readings are ignored. Build for SmartThings with
+`-DSMARTTHINGS_HUMIDITY`: the sensor then also lists a Relative Humidity cluster without a
+MeasuredValue attribute, and SmartThings shows temperature, battery and an empty humidity field.
+Leave it out for other hubs: Zigbee2MQTT tries to set up humidity reporting for the cluster and
+marks the device as failed to configure.
+
+Builds: `zed_any` joins any network that allows joining. `zed` takes your own flags from
+`platformio_local.ini` (git-ignored; see `platformio.ini`): `-DZED_EXT_PAN=...` to join only
+your network, `-DSMARTTHINGS_HUMIDITY` for SmartThings. Without them it is the same as `zed_any`.
 
 - **Temperature** comes from the chip's own sensor, which measures the die. It is sampled every
   10 s with the radio asleep and smoothed, so a change takes about a minute to show. Its offset
@@ -165,8 +172,14 @@ any network until then.
   polls every 250 ms for 30 s, then every second for 5 minutes (the hub's interview), then once
   a minute. The LED only flashes for 5 ms per transmitted data frame (and blinks while the hub
   asks it to Identify). The console stays awake for 30 s after reset and after each key.
+- **Commands from the hub** reach a sleeping device only when it polls, and the parent keeps
+  them for it only ~7.7 s. Removing or reconfiguring the device from the hub therefore times
+  out once it polls once a minute: press `p` first (it polls every 250 ms for 60 s), or do it
+  within 5 minutes of a join.
+- **Leaving**: when the hub removes the device, or it is reset to factory state (`f`, `j`, or
+  3 quick resets), it announces that it leaves (a NWK Leave command), so the hub drops it.
 - **Without a console** (on battery): 3 resets or power cycles in a row, each within ~5 s of the
-  previous start, reset it to factory state; it then searches for a network for 5 minutes and
+  previous start, reset it to factory state (the hub is told); it then searches for a network for 5 minutes and
   otherwise powers down until the next reset.
 - **Watchdog**: a software watchdog on Timer2 restarts the firmware if the main loop stops for
   24-32 s.

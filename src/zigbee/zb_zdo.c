@@ -212,8 +212,12 @@ void zb_zdo_input(const zb_apsde_ind_t *ind)
         if (n >= 8 && memcmp(p, zb_mac.ieee, 8) && memcmp(p, zero, 8)) { r[o++] = ZB_ZDO_NOT_SUPPORTED; break; }
         r[o++] = ZB_ZDO_SUCCESS;
         reply(ind, r, o);
-        ZB_LOG("zdo: Mgmt_Leave_req -> leaving%s", (n >= 9 && (p[8] & 0x40)) ? " and rejoining" : "");
-        zb_nib.events |= (n >= 9 && (p[8] & 0x40)) ? ZB_EV_LEAVE_REJOIN : ZB_EV_LEAVE;
+        /* options: bit 7 = rejoin, bit 6 = remove children (we have none). ZHA's "delete"
+         * sends 0x40: a plain leave. */
+        bool rejoin = n >= 9 && (p[8] & 0x80);
+        ZB_LOG("zdo: Mgmt_Leave_req (options 0x%02x) -> leaving%s", n >= 9 ? p[8] : 0,
+               rejoin ? " and rejoining" : "");
+        zb_nib.events |= rejoin ? ZB_EV_LEAVE_REJOIN : ZB_EV_LEAVE;
         return;
     }
     case ZB_ZDO_DEVICE_ANNCE:

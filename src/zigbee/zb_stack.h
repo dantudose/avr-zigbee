@@ -48,6 +48,9 @@ void zb_stack_rejoin(void);
 void zb_stack_tc_rejoin(void);
 /* Forget the network (NV erased); state IDLE. */
 void zb_stack_factory_reset(void);
+/* Leave for good: announce it to the parent (NWK Leave) if we're on the network, then forget
+ * the network as zb_stack_factory_reset(). A hub then drops the device. */
+void zb_stack_leave(void);
 /* Call continuously while awake: polls the parent, processes frames, drives the state. */
 void zb_stack_task(void);
 /* 0 = run zb_stack_task() now; otherwise ms until it needs to run again: until then the

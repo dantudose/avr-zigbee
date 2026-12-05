@@ -18,12 +18,18 @@
 #include "zb_zcl.h"
 #include "device.h"
 
-/* responses of the example device (examples/temperature_sensor/device.c) */
+/* responses of the example device (examples/temperature_sensor/device.c); built twice, with
+ * and without SMARTTHINGS_HUMIDITY */
+#ifdef SMARTTHINGS_HUMIDITY
 #define WANT_SIMPLE_DESC "2f00fc18140104010203010500000100030002040504011900"   /* + humidity */
+#define WANT_HUMIDITY    "187f01000086"                    /* cluster, but no MeasuredValue */
+#else
+#define WANT_SIMPLE_DESC "2f00fc1812010401020301040000010003000204011900"
+#define WANT_HUMIDITY    "187f0b00c3"                      /* Default Rsp UNSUPPORTED_CLUSTER */
+#endif
 #define WANT_BASIC_READ  "1879010100002001040000420753706172726f77050000420c53504152524f572d54454d50"
 #define WANT_TEMP_MAX    "187b0102000029d430"              /* 125.00 C */
 #define WANT_TEMP_MIN    "187c010100002960f0"              /* -40.00 C */
-#define WANT_HUMIDITY    "187f01000086"                    /* cluster, but no MeasuredValue */
 #define WANT_DISCOVER    "181d0d01000020010020020020030020040042050042060042070030004042fdff21"
 #define WANT_OTA_QUERY   "000000000000010000"
 #define WANT_NODE_DESC   "4300fc180240800000525200002c520000"
@@ -206,8 +212,28 @@ static int count_tx(const char *kind)
 }
 
 static void run(int ms) { for (int i = 0; i < ms; i++) zb_stack_task(); }
-
 static const uint8_t ME[8] = { 0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0x02 };
+static int find_nwk_cmd(int cmd, zb_mac_hdr_t *h, uint8_t *pt);
+
+/* our Leave announcement among the transmitted frames: NWK command 0x04 to 0xFFFD, radius 1,
+ * from our short address + IEEE, options = want_opt; returns how many there are */
+static int leave_announcements(uint8_t want_opt)
+{
+    zb_mac_hdr_t h;
+    uint8_t pt[127];
+    int k = find_nwk_cmd(0x04, &h, pt);
+    if (k < 0) return 0;
+    const uint8_t *n = h.payload;
+    char m[80];
+    snprintf(m, sizeof m, "Leave announcement options 0x%02x (want 0x%02x)", pt[1], want_opt);
+    check(pt[1] == want_opt, m);
+    check(n[2] == 0xfd && n[3] == 0xff && n[6] == 1 && (n[1] & 0x10) && memcmp(n + 8, ME, 8) == 0,
+          "Leave announcement: to 0xFFFD, radius 1, with our IEEE");
+    check(h.dst.mode == ZB_ADDR_SHORT && h.dst.short_addr == zb_mac.parent.short_addr,
+          "Leave announcement: MAC unicast to the parent");
+    return 1;
+}
+
 static uint8_t saved_nv[sizeof fake_nv];   /* network state right after the join */
 
 static void test_join(void)
@@ -339,9 +365,11 @@ static void test_join(void)
 
     /* Leave */
     uint8_t lv[2] = { 0x04, 0x40 };   /* leave request, no rejoin */
+    fake_tx_n = 0;
     fake_rx_push(f, gw_frame(f, 0x61ed, lv, 2, 1, 1));
     run(5);
     check(zb_stack_state() == ZB_ST_LEFT, "leave -> left");
+    check(leave_announcements(0x00) == 1, "leave request -> we announce that we leave");
     check(fake_nv[0] == 0 && fake_nv[1] == 0, "leave erases the network state");
 }
 
@@ -458,6 +486,18 @@ static void test_interview(void)
     uint8_t ack[8] = { 0x02, 0x00, 0x05, 0x80, 0x00, 0x00, 0x00, counter };
     zb_aps_input(0x0000, ack, sizeof ack, true, false);
     check(zb_aps_pending() == 0, "APS ack clears the retry");
+
+    /* Mgmt_Leave_req options: bit 7 = rejoin, bit 6 = remove children (ZHA's delete: 0x40) */
+    zb_nib.events = 0;
+    ask("Mgmt_Leave_req (remove children)", 0, 0x0034, 0, "601100ffeeddccbbaa40", 0x8034, "6000");
+    check((zb_nib.events & ZB_EV_LEAVE) && !(zb_nib.events & ZB_EV_LEAVE_REJOIN), "0x40 = leave, no rejoin");
+    zb_nib.events = 0;
+    ask("Mgmt_Leave_req (rejoin)", 0, 0x0034, 0, "611100ffeeddccbbaa80", 0x8034, "6100");
+    check((zb_nib.events & ZB_EV_LEAVE_REJOIN) && !(zb_nib.events & ZB_EV_LEAVE), "0x80 = leave and rejoin");
+    zb_nib.events = 0;
+    ask("Mgmt_Leave_req (plain)", 0, 0x0034, 0, "621100ffeeddccbbaa00", 0x8034, "6200");
+    check((zb_nib.events & ZB_EV_LEAVE) && !(zb_nib.events & ZB_EV_LEAVE_REJOIN), "0x00 = leave");
+    zb_nib.events = 0;
 }
 
 /* ---- reporting --------------------------------------------------------------------- */
@@ -719,9 +759,11 @@ static void test_persistence(void)
     /* 4. Leave with rejoin (what the gateway sends to a child it lost track of) */
     check(zb_stack_resume() && (run(3), zb_stack_state() == ZB_ST_JOINED), "resume again");
     uint8_t lv[2] = { 0x04, 0x60 };
+    fake_tx_n = 0;
     fake_rx_push(f, gw_frame(f, zb_mac.short_addr, lv, 2, 1, 1));
     run(5);
     check(zb_stack_state() == ZB_ST_REJOINING, "Leave(rejoin) -> rejoining");
+    check(find_nwk_cmd(0x04, &h, pt) < 0, "Leave(rejoin): no leave announcement");
     /* a refused rejoin forgets the network */
     uint8_t rf[4] = { 0x07, 0xfe, 0xff, 0x01 };
     fake_rx_push(f, gw_frame(f, zb_mac.short_addr, rf, 4, 1, 1));
@@ -756,6 +798,19 @@ static void test_persistence(void)
     run(2);
     check(find_nwk_cmd(0x06, &h, pt) >= 0, "next attempt after the sleep");
     fake_tx_status = ZB_TX_OK;
+
+    /* 6b. leaving by ourselves (factory reset): announced, then forgotten */
+    resume_saved();
+    zb_stack_resume();
+    run(3);
+    fake_tx_n = 0;
+    zb_stack_leave();
+    check(leave_announcements(0x00) == 1, "zb_stack_leave announces the leave");
+    check(zb_stack_state() == ZB_ST_IDLE && fake_nv[0] == 0 && fake_nv[1] == 0,
+          "zb_stack_leave forgets the network");
+    fake_tx_n = 0;
+    zb_stack_leave();
+    check(fake_tx_n == 0, "zb_stack_leave off the network: nothing sent");
 
     /* 7. a corrupted record is not used */
     memcpy(fake_nv, saved_nv, sizeof fake_nv);

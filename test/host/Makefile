@@ -21,13 +21,17 @@ DEV     := $(EX)/device.c
 test_stack: test_stack.c fake_plat.c fake_plat.h $(STACK) $(DEV) $(wildcard $(ZB)/*.h)
 	$(CC) $(CFLAGS) -I$(ZB) -I. -Istub -I$(EX) -o $@ test_stack.c fake_plat.c $(STACK) $(DEV)
 
+# the same with the SmartThings humidity cluster
+test_stack_st: test_stack.c fake_plat.c fake_plat.h $(STACK) $(DEV) $(wildcard $(ZB)/*.h)
+	$(CC) $(CFLAGS) -DSMARTTHINGS_HUMIDITY -I$(ZB) -I. -Istub -I$(EX) -o $@ test_stack.c fake_plat.c $(STACK) $(DEV)
 
-test: test_crypto test_mac test_stack
+test: test_crypto test_mac test_stack test_stack_st
 	./test_crypto $(VECTORS)
 	./test_mac
 	./test_stack
+	./test_stack_st
 
 clean:
-	rm -rf test_crypto test_crypto.dSYM test_mac test_mac.dSYM test_stack test_stack.dSYM
+	rm -rf test_crypto test_crypto.dSYM test_mac test_mac.dSYM test_stack test_stack.dSYM test_stack_st test_stack_st.dSYM
 
 .PHONY: test clean

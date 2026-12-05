@@ -59,7 +59,7 @@ An end device needs no routing tables and only one neighbour, its parent: a full
 
 ## Lessons from real hubs
 
-Observed with SmartThings unless noted (Home Assistant ZHA joined without trouble); the timing constants in `zb_stack.h` come from these.
+Observed with SmartThings unless noted (Home Assistant ZHA and Zigbee2MQTT joined without trouble); the timing constants in `zb_stack.h` come from these.
 
 - **Joining.** The app opens permit-join in 20 s windows that the hub often closes after
   6-10 s, and the hub answers only some Beacon Requests (2 of 20 at one point). So once our
@@ -85,8 +85,21 @@ Observed with SmartThings unless noted (Home Assistant ZHA joined without troubl
   re-pair: delete it in the app, let it poll and leave by itself, then add it.
 - **Driver matching** (SmartThings): an unknown device pairs as a "Zigbee Thing" whose reports
   are ignored. The only generic match for a temperature sensor (HA device 0x0302) needs server
-  clusters 0x0402 and 0x0405, hence the example's Humidity cluster without MeasuredValue (reads
-  answer UNSUPPORTED_ATTRIBUTE; 0xFFFF would show as 655 %). Other hubs may not need it.
+  clusters 0x0402 and 0x0405, hence the example's `SMARTTHINGS_HUMIDITY` option: a Humidity
+  cluster without MeasuredValue (reads answer UNSUPPORTED_ATTRIBUTE; 0xFFFF would show as
+  655 %). Other hubs don't need it, and Zigbee2MQTT is worse off with it: its generated
+  definition configures reporting for every measurement cluster it finds, the humidity request
+  fails, and it retries the whole configuration three times, then marks the device as failed to
+  configure. ZHA just shows no humidity entity.
+- **Removing a device** in ZHA sends Mgmt_Leave_req with options 0x40 (remove children), not
+  0x80 (rejoin): the device must leave and stay away. Zigbee2MQTT sends 0x00.
+- **Commands to a sleepy device** (Zigbee2MQTT on an EmberZNet coordinator): the parent holds a
+  message for a child ~7.7 s and Zigbee2MQTT waits 15 s for the answer, so with a 60 s poll
+  Remove and Reconfigure time out. The console's `p` key polls every 250 ms for 60 s; a remove
+  then works, and the device announces its leave (NWK Leave, request bit 0, to 0xFFFD via the
+  parent) as the spec asks, so the hub drops it even if its request timed out.
+- **Zigbee2MQTT keeps a generated definition** for the model: after the device's clusters
+  change, restart Zigbee2MQTT before reconfiguring or re-pairing it.
 - **Radio**: at -90 dBm (the bottom of the RSSI scale) a quarter of the hub's frames arrived
   corrupted. Joining copes, but a mains-powered Zigbee router in between fixes it properly.
 
@@ -103,8 +116,13 @@ Observed with SmartThings unless noted (Home Assistant ZHA joined without troubl
 - [x] Home Assistant ZHA (2026.12, SONOFF ZBDongle-E): first-attempt join in 1.7 s with the
       TCLK exchange, interview, binds and reporting configured, temperature and battery shown,
       Identify works. ZHA creates no humidity entity for the cluster without MeasuredValue.
-- [ ] Hubs: Zigbee2MQTT and Tuya; a compatibility table. Make the SmartThings
-      humidity-cluster workaround an option.
+- [x] Zigbee2MQTT (2.14, SONOFF ZBDongle-E, `ember` driver): first-attempt join in 1.5 s, the
+      interview, binds and reporting configured from its generated definition; Remove and
+      Reconfigure with the device awake.
+- [x] The SmartThings humidity-cluster workaround is a build option (`SMARTTHINGS_HUMIDITY`).
+- [ ] Tuya gateways.
+- [ ] A wake-up without the console for deployed sensors (a button; a pin-change wake on RXD0
+      didn't fire in power-save on the Sparrow).
 - [ ] PlatformIO registry.
 - [ ] Optionally: the hardware watchdog for boards whose bootloader handles it; measured sleep
       current.

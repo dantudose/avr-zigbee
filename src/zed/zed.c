@@ -29,6 +29,7 @@
 #define AWAKE_MS       30000UL                /* console: stay awake this long after a key */
 #define QUICK_RESET_MS 5000UL
 #define NAP_MIN_MS     70                     /* sleep_ms() works in 31.25 ms ticks, 2 at least */
+#define WAKE_MS        60000UL                /* key p: poll fast this long */
 
 #define EE_EUI_MAGIC   0x5A
 #define EE_EUI_ADDR    ((uint8_t *)0x20)      /* magic + 8 bytes */
@@ -345,10 +346,16 @@ static void info(void)
     if (app->info) app->info();
 }
 
+static bool on_network(void)
+{
+    zb_state_t st = zb_stack_state();
+    return st == ZB_ST_JOINED || st == ZB_ST_RESUMING || st == ZB_ST_REJOINING;
+}
+
 static void key(char c)
 {
     switch (c) {
-    case 'j': join(); break;
+    case 'j': if (on_network()) zb_stack_leave(); join(); break;
     case 's': { pick_t pk; scan(&pk); if (zb_stack_resume()) printf_P(PSTR("back on the network\n")); break; }
     case 'q': paused = !paused; printf_P(paused ? PSTR("polling stopped\n") : PSTR("polling\n")); break;
     case 'z':
@@ -357,7 +364,15 @@ static void key(char c)
         break;
     case 'r': zb_stack_rejoin(); break;
     case 'R': zb_stack_tc_rejoin(); break;
-    case 'f': zb_stack_factory_reset(); led_off(); printf_P(PSTR("press j to join\n")); break;
+    case 'f': zb_stack_leave(); led_off(); printf_P(PSTR("press j to join\n")); break;
+    case 'p':
+        /* a sleepy device hears the hub only when it polls, and the parent keeps a message
+         * for it ~7.7 s: wake it like this before removing or reconfiguring it in the app.
+         * The console stays awake too (it is deaf while asleep), so p again extends it. */
+        zb_stack_activity(WAKE_MS);
+        awake_until = clock_ms() + WAKE_MS;
+        printf_P(PSTR("polling every %u ms for %lu s\n"), ZB_POLL_FAST_MS, WAKE_MS / 1000);
+        break;
     case 'i': info(); break;
     case 'w': printf_P(PSTR("hanging with interrupts on...\n")); for (;;) { } break;
     default:
@@ -399,7 +414,7 @@ void zed_run(const zed_app_t *a)
              app->name ? app->name : "end device");
     zed_print_eui(eui);
     printf_P(PSTR(" frame counter %lu\nkeys: j=join s=scan q=stop/resume polling z=sleep r=rejoin "
-                  "R=TC rejoin f=forget i=info w=watchdog test %s\n"),
+                  "R=TC rejoin f=leave + forget p=poll fast 60 s i=info w=watchdog test %s\n"),
              (unsigned long)fc, app->keys_help ? app->keys_help : "");
     sleep_on = sleep_init();
     printf_P(sleep_on ? PSTR("32 kHz crystal running: sleep enabled, software watchdog on\n")
@@ -419,7 +434,8 @@ void zed_run(const zed_app_t *a)
         for (uint8_t i = 0; i < 20; i++) { led_toggle(); clock_delay_ms(50); }
         eeprom_update_byte(EE_RESETS, 0);
         counting = false;
-        zb_stack_factory_reset();
+        if (zb_stack_resume()) zb_stack_leave();   /* tell the hub, then forget */
+        else zb_stack_factory_reset();
     }
     if (zb_stack_resume()) printf_P(PSTR("network restored from EEPROM\n"));
     else join();

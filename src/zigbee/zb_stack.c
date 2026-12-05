@@ -242,6 +242,22 @@ static void rejoin(bool tc)
 void zb_stack_rejoin(void) { rejoin(false); }
 void zb_stack_tc_rejoin(void) { rejoin(true); }
 
+/* Tell the parent we're leaving (the NLME-LEAVE announcement), so it and the trust center
+ * drop us even if the hub's own Leave request timed out on a sleeping device. Only while
+ * we think we're on the network. */
+static void announce_leave(void)
+{
+    if (state != ZB_ST_JOINED && state != ZB_ST_RESUMING && state != ZB_ST_REJOINING) return;
+    if (!zb_nib.have_nwk_key) return;
+    ZB_LOG("stack: Leave announced %u", zb_nwk_leave(false));
+}
+
+void zb_stack_leave(void)
+{
+    announce_leave();
+    zb_stack_factory_reset();
+}
+
 void zb_stack_factory_reset(void)
 {
     nv_erase();
@@ -418,6 +434,7 @@ void zb_stack_task(void)
     now = zb_plat_ms();
     if (ev & ZB_EV_DATA) zb_stack_activity(ZB_FAST_AFTER_RX_MS);
     if (ev & ZB_EV_LEAVE) {
+        announce_leave();
         zb_aps_reset();
         nv_erase();
         dirty = 0;
@@ -425,6 +442,8 @@ void zb_stack_task(void)
         return;
     }
     if (ev & ZB_EV_LEAVE_REJOIN) {
+        /* no announcement: a hub may take it as "gone" (Zigbee2MQTT deletes the device),
+         * but we're coming straight back */
         ZB_LOG("stack: asked to rejoin");
         zb_stack_rejoin();
         return;

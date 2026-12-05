@@ -10,4 +10,5 @@ platformio_local.ini
 test/host/test_crypto
 test/host/test_mac
 test/host/test_stack
+test/host/test_stack_st
 *.dSYM/

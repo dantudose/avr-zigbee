@@ -78,6 +78,8 @@ zb_tx_status_t zb_nwk_rejoin_req(uint8_t capability, bool mac_ext);
  * missed a network key update (the trust center answers with the current key, APS-secured
  * with our TC link key). Sets zb_nib.tc_rejoin, which lets the unsecured response in. */
 zb_tx_status_t zb_nwk_tc_rejoin_req(uint8_t capability);
+/* Leave command announcing that we leave the network (request bit 0), to 0xFFFD. */
+zb_tx_status_t zb_nwk_leave(bool rejoin);
 /* Make the alternate (updated) network key the active one. */
 void zb_nwk_switch_key(void);
 /* Keys etc. survive this; only the duplicate filter is cleared. */

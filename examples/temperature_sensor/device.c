@@ -7,12 +7,15 @@
 /* A Zigbee 3.0 Temperature Sensor (HA device 0x0302, ZCL revision 8): the full Basic set,
  * ClusterRevision on every cluster, the sensor's real range, no Poll Control (optional for
  * this device), no manufacturer code or OTA image type.
- * SmartThings has no generic fingerprint for a temperature-only 0x0302: its generic match
- * ("Multipurpose Sensor", zigbee-humidity-sensor driver) needs server clusters 0x0402 +
- * 0x0405, else the device is a "Zigbee Thing" whose reports are ignored. So the Humidity
- * cluster is advertised, but without MeasuredValue: reads and reporting requests get
- * UNSUPPORTED_ATTRIBUTE and the app's humidity field stays empty. (The ZCL's "unknown" value
- * 0xFFFF would show as 655 %: the driver doesn't check it.) */
+ *
+ * SMARTTHINGS_HUMIDITY (build flag): SmartThings has no generic fingerprint for a
+ * temperature-only 0x0302. Its generic match ("Multipurpose Sensor", zigbee-humidity-sensor
+ * driver) needs server clusters 0x0402 + 0x0405, else the device is a "Zigbee Thing" whose
+ * reports are ignored. With the flag the Humidity cluster is advertised, but without
+ * MeasuredValue: reads and reporting requests get UNSUPPORTED_ATTRIBUTE and the app's humidity
+ * field stays empty. (The ZCL's "unknown" value 0xFFFF would show as 655 %: the driver doesn't
+ * check it.) Leave it off for other hubs: Zigbee2MQTT tries to configure humidity reporting
+ * for the cluster and marks the device as failed to configure. */
 #define ZED_MANUFACTURER "Sparrow"
 #define ZED_MODEL        "SPARROW-TEMP"
 #define ZED_DATE_CODE    "20261205"
@@ -20,7 +23,9 @@
 
 static const uint16_t in_clusters[] = {
     ZCL_CLUSTER_BASIC, ZCL_CLUSTER_POWER, ZCL_CLUSTER_IDENTIFY, ZCL_CLUSTER_TEMPERATURE,
+#ifdef SMARTTHINGS_HUMIDITY
     ZCL_CLUSTER_HUMIDITY,
+#endif
 };
 static const uint16_t out_clusters[] = { ZCL_CLUSTER_OTA };
 
@@ -39,8 +44,10 @@ sensor_values_t sensor = {
 };
 
 /* ClusterRevision (0xFFFD) values of ZCL revision 8 */
-static const uint16_t rev_basic = 3, rev_power = 2, rev_identify = 2, rev_temperature = 4,
-                      rev_humidity = 3;
+static const uint16_t rev_basic = 3, rev_power = 2, rev_identify = 2, rev_temperature = 4;
+#ifdef SMARTTHINGS_HUMIDITY
+static const uint16_t rev_humidity = 3;
+#endif
 
 static const zb_zcl_attr_t attrs[] = {
     { ZCL_CLUSTER_BASIC, 0x0000, ZCL_U8, 0, &sensor.zcl_version },
@@ -64,7 +71,9 @@ static const zb_zcl_attr_t attrs[] = {
     { ZCL_CLUSTER_TEMPERATURE, 0x0002, ZCL_I16, 0, &sensor.temperature_max },
     { ZCL_CLUSTER_TEMPERATURE, 0x0003, ZCL_U16, 0, &sensor.temperature_tolerance },
     { ZCL_CLUSTER_TEMPERATURE, 0xFFFD, ZCL_U16, 0, (void *)&rev_temperature },
+#ifdef SMARTTHINGS_HUMIDITY
     { ZCL_CLUSTER_HUMIDITY, 0xFFFD, ZCL_U16, 0, (void *)&rev_humidity },   /* no sensor */
+#endif
 };
 
 /* default reporting, used until a coordinator configures its own: temperature on a 0.5 °C
