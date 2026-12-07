@@ -251,10 +251,20 @@ int8_t radio_ed_dbm(void)
 
 uint8_t radio_random_byte(void)
 {
+#if defined(TRX_RPC)
+    /* RFR2: with the reduced-power modes on (TRX_RPC = 0xFF) RND_VALUE reads 0 (seen on an
+     * ATmega644RFR2): switch them back to the reset value while reading */
+    uint8_t rpc = TRX_RPC;
+    TRX_RPC = 0xC1;
+    _delay_us(10);
+#endif
     uint8_t r = 0;
     for (uint8_t i = 0; i < 4; i++) {
         _delay_us(2);                           /* RND_VALUE updates every 1 us */
         r = (uint8_t)((r << 2) | ((PHY_RSSI >> RND_VALUE0) & 0x03));
     }
+#if defined(TRX_RPC)
+    TRX_RPC = rpc;
+#endif
     return r;
 }

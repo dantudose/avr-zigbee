@@ -111,7 +111,11 @@ Observed with SmartThings unless noted (Home Assistant ZHA and Zigbee2MQTT joine
       every example built for all 7 megaRF chips in CI, generic board file, RFR2
       reduced-power receive mode, F_CPU 16/8/4/2/1 MHz.
 - [x] Application API (`zed.h`): a sensor is a device description plus a short `main()`.
-- [ ] ATmega644RFR2 on hardware (Sparrow V): join, sleep current with reduced-power RX.
+- [x] ATmega644RFR2 on hardware (Sparrow V): first-attempt join in 2.3 s with the TCLK exchange,
+      interview, reports acknowledged, sleeps between polls. With the reduced-power modes on
+      (TRX_RPC = 0xFF) the radio's random-number bits read 0, so every RFR2 board made up the
+      same IEEE address: `radio_random_byte()` now turns them off while it reads.
+- [ ] ATmega644RFR2 sleep current with reduced-power RX.
 - [ ] A second, buyable board (e.g. Microchip ATmega256RFR2 Xplained Pro).
 - [x] Home Assistant ZHA (2026.12, SONOFF ZBDongle-E): first-attempt join in 1.7 s with the
       TCLK exchange, interview, binds and reporting configured, temperature and battery shown,
@@ -120,7 +124,10 @@ Observed with SmartThings unless noted (Home Assistant ZHA and Zigbee2MQTT joine
       interview, binds and reporting configured from its generated definition; Remove and
       Reconfigure with the device awake.
 - [x] The SmartThings humidity-cluster workaround is a build option (`SMARTTHINGS_HUMIDITY`).
-- [ ] Tuya gateways.
+- [ ] Tuya gateways. Tuya Smart Gateway TYZB1 (Smart Life): the device joins (TCLK exchange
+      included), the gateway reads its Basic attributes and descriptors and acknowledges its
+      reports, but the app never lists it: the gateway only lists products Tuya's cloud knows,
+      by manufacturer name and model.
 - [ ] A wake-up without the console for deployed sensors (a button; a pin-change wake on RXD0
       didn't fire in power-save on the Sparrow).
 - [ ] PlatformIO registry.

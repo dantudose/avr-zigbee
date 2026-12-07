@@ -36,7 +36,7 @@ example a battery-powered temperature sensor.
 | Chip | State |
 |---|---|
 | ATmega128RFA1 | Runs on hardware (Sparrow v4.2): joins, reports, sleeps |
-| ATmega644RFR2 | Builds (Sparrow V and the generic board); hardware test pending |
+| ATmega644RFR2 | Runs on hardware (Sparrow V): joins, reports, sleeps |
 | ATmega64/128/256RFR2, ATmega1284/2564RFR2 | Build on the generic board; not yet tested on hardware |
 
 Every example is built for all seven chips, with warnings as errors, by `tools/build_all.sh`
@@ -54,11 +54,11 @@ and by CI.
 | Samsung SmartThings | Works: pairs in ~2 s, shown as a temperature and battery sensor. Build with `-DSMARTTHINGS_HUMIDITY` ([why](#smartthings)) |
 | Home Assistant ZHA (SONOFF ZBDongle-E) | Works: pairs in ~2 s; temperature, battery and Identify |
 | Zigbee2MQTT 2.14 (SONOFF ZBDongle-E, `ember`) | Works: pairs in ~2 s; temperature, battery and Identify. Wake the device (`p`) before Remove or Reconfigure |
-| Tuya gateways | Not tried yet |
+| Tuya Smart Gateway (TYZB1, Smart Life app) | Joins the network and its reports are acknowledged, but the app does not list the device: the gateway only lists products Tuya's cloud knows |
 
 ### Known limitations
 
-- Only the ATmega128RFA1 has run on hardware.
+- Only the ATmega128RFA1 and the ATmega644RFR2 have run on hardware.
 - The sleep current has not been verified yet.
 - It is an end device only: no router or coordinator role.
 
