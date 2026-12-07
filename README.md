@@ -53,7 +53,7 @@ and by CI.
 |---|---|
 | Samsung SmartThings | Works: pairs in ~2 s, shown as a temperature and battery sensor. Build with `-DSMARTTHINGS_HUMIDITY` ([why](#smartthings)) |
 | Home Assistant ZHA (SONOFF ZBDongle-E) | Works: pairs in ~2 s; temperature, battery and Identify |
-| Zigbee2MQTT 2.14 (SONOFF ZBDongle-E, `ember`) | Works: pairs in ~2 s; temperature, battery and Identify. Wake the device (`p`) before Remove or Reconfigure |
+| Zigbee2MQTT 2.14 (SONOFF ZBDongle-E, `ember`) | Works: pairs in ~2 s; temperature, battery and Identify. Wake the device (`p`) before Remove or Reconfigure. An [external converter](#zigbee2mqtt) names the device |
 | Tuya Smart Gateway (TYZB1, Smart Life app) | Joins the network and its reports are acknowledged, but the app does not list the device: the gateway only lists products Tuya's cloud knows |
 
 ### Known limitations
@@ -226,6 +226,22 @@ humidity field.
 Leave the flag out for other hubs. Zigbee2MQTT tries to set up humidity reporting for the
 cluster and then marks the device as failed to configure.
 
+### Zigbee2MQTT
+
+Zigbee2MQTT doesn't know the sensor yet: it pairs it with a definition it generates from the
+clusters, under which temperature, battery and Identify already work.
+[tools/zigbee2mqtt/sparrow-temp.mjs](tools/zigbee2mqtt/sparrow-temp.mjs) is an external
+converter that names it ("Custom devices (DiY)", SPARROW-TEMP) and declares those three
+features, until the definition is part of Zigbee2MQTT. It is written for Zigbee2MQTT 2.11 and
+later and not yet tested.
+
+1. Set `advanced: enable_external_js: true` in `configuration.yaml` (2.11 and later load
+   external converters only with it).
+2. Copy the file to the `external_converters` folder next to `configuration.yaml` and restart
+   Zigbee2MQTT.
+3. Pair the sensor, built without `-DSMARTTHINGS_HUMIDITY`. One already paired: wake it (`p`)
+   and press Reconfigure.
+
 ### Console keys
 
 | Key | Action |
@@ -327,7 +343,7 @@ It is meant for your own network: only capture traffic you are allowed to.
 | `examples/sniffer/` | 802.15.4 sniffer firmware, for `tools/sniff.py` |
 | `examples/crypto_test/` | An on-board check of the AES engine against the software AES |
 | `test/host/` | Tests for `src/zigbee` on a PC |
-| `tools/` | `sniff.py` (live decoding and pcap), `zigbee.py` (the reference decoder the tests compare against), test-vector and board-inventory helpers |
+| `tools/` | `sniff.py` (live decoding and pcap), `zigbee.py` (the reference decoder the tests compare against), test-vector and board-inventory helpers, `zigbee2mqtt/` (an external converter for the temperature sensor) |
 | `docs/` | [ROADMAP.md](docs/ROADMAP.md) (design notes, what hubs expect, plans) and `boards/` (board pages) |
 
 ## Background
